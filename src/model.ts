@@ -79,9 +79,10 @@ export const questionnaire = z
         if (
           !step ||
           f.sources ||
-          f.key === "Q14_production" ||
-          f.key === "Q14_surface" ||
-          amounts.includes(f.key) ||
+          (a.FILTRE === "Oui" &&
+            (f.key === "Q14_production" ||
+              f.key === "Q14_surface" ||
+              amounts.includes(f.key))) ||
           f.key.endsWith("_autre") ||
           [
             "Q15_cause",
@@ -113,7 +114,7 @@ export const questionnaire = z
       if (f.sources && !choices(f, a).includes(String(v)))
         issue(f.key, "Choisissez une difficulté déjà cochée.");
     }
-    if (a.FILTRE !== "Oui") return;
+    if (!filled(a.FILTRE)) return;
     for (const k of ["Q2_totale", "Q2_sesame"]) {
       const keys = [k + "_irrigue", k + "_bour"];
       if (
@@ -130,7 +131,7 @@ export const questionnaire = z
         "Q2_sesame",
         "La superficie en sésame dépasse la superficie totale.",
       );
-    if (a.Q14_surface === 0)
+    if (a.FILTRE === "Oui" && a.Q14_surface === 0)
       issue("Q14_surface", "La surface doit être supérieure à zéro.");
     if (
       filled(a.Q14_production) &&

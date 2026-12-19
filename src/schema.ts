@@ -609,7 +609,7 @@ export function choices(f: Field, a: Answers, all = false) {
 }
 export function visible(key: string, a: Answers): boolean {
   const { step, question, field } = fieldMap.get(key)!;
-  if (step > 0 && a.FILTRE !== "Oui") return false;
+  if (step > 0 && !filled(a.FILTRE)) return false;
   const pass = (cond?: [string, string]): boolean => {
     if (!cond) return true;
     const [k, test] = cond,

@@ -348,26 +348,18 @@ export function Editor({
   async function finish() {
     if (!check(true)) return;
     setBusy(true);
-    if (
-      await persist(
-        normalize(a, true),
-        0,
-        negative ? "Non éligible" : "Terminée",
-      )
-    )
+    if (await persist(normalize(a, true), 0, "Terminée"))
       navigate("/enquetes", { state: { saved: true } });
     setBusy(false);
   }
   async function next() {
     if (locked)
-      return step === sections.length - 1 || negative
+      return step === sections.length - 1
         ? navigate("/enquetes")
         : jump(step + 1);
     if (!check()) return;
-    if (negative || step === sections.length - 1) {
+    if (step === sections.length - 1) {
       if (!check(true)) return;
-      if (negative && !items.some((i) => i.step > 0 && filled(a[i.field.key])))
-        return finish();
       setReview(true);
     } else jump(step + 1);
   }
@@ -454,17 +446,17 @@ export function Editor({
               <option
                 key={s.name}
                 value={i}
-                disabled={i > 0 && a.FILTRE !== "Oui"}
+                disabled={i > 0 && !filled(a.FILTRE)}
               >
                 {s.name}
               </option>
             ))}
           </select>
           <span>
-            {step + 1} / {negative ? 1 : sections.length}
+            {step + 1} / {sections.length}
           </span>
         </div>
-        <progress max={negative ? 1 : sections.length} value={step + 1} />
+        <progress max={sections.length} value={step + 1} />
       </div>
       <div className="section-title">
         {sec.group !== sec.name && <p>{sec.group}</p>}
@@ -525,7 +517,9 @@ export function Editor({
               <p className="hint mt-3">Bour · Passage à la rubrique 2.3.</p>
             )}
             {q.code === "FILTRE" && negative && (
-              <p className="hint mt-3">Fin de l’entretien · Non éligible</p>
+              <p className="hint mt-3">
+                Pas de sésame en 2026 · Vous pouvez poursuivre le questionnaire.
+              </p>
             )}
           </article>
         );
@@ -540,29 +534,23 @@ export function Editor({
           {step ? "Précédent" : "Quitter"}
         </Button>
         <Button disabled={busy || failed} onClick={next}>
-          {negative || step === sections.length - 1
+          {step === sections.length - 1
             ? locked
               ? "Retour à la liste"
               : "Terminer"
             : "Suivant"}
-          {negative || step === sections.length - 1 ? (
-            <Check />
-          ) : (
-            <ChevronRight />
-          )}
+          {step === sections.length - 1 ? <Check /> : <ChevronRight />}
         </Button>
       </div>
       {review && (
         <Modal title="Terminer l’entretien ?" onClose={() => setReview(false)}>
           <p>
-            {negative
-              ? "La fiche sera classée « Non éligible ». Les réponses des autres rubriques seront supprimées."
-              : count
-                ? count +
-                  " champs applicables sont vides. Ils resteront indiqués comme non renseignés."
-                : "Les réponses sont prêtes à être enregistrées."}
+            {count
+              ? count +
+                " champs applicables sont vides. Ils resteront indiqués comme non renseignés."
+              : "Les réponses sont prêtes à être enregistrées."}
           </p>
-          {!negative && count > 0 && (
+          {count > 0 && (
             <div className="my-4">
               {sections.map((s, i) => {
                 const codes = [
