@@ -166,15 +166,33 @@ async function push(id: string, owner: string) {
       error.code === "P0001" ||
       error.code === "23514"
     ) {
-      const msg =
-        error.code === "23505"
-          ? "Numéro de fiche déjà utilisé. Modifiez-le."
-          : "Enregistrement refusé. Vérifiez la fiche et sa version.";
+      let msg = "Enregistrement refusé. Vérifiez la fiche et sa version.";
+      if (error.code === "23505")
+        msg = "Numéro de fiche déjà utilisé. Modifiez-le.";
+      else if (error.message.includes("FILTRE_INVALIDE"))
+        msg =
+          "Réponse FILTRE refusée par Supabase. Exécutez la mise à jour SQL enregistrer (20260101000004_filtre_continuer.sql).";
+      else if (error.message.includes("QUANTITES_INVALIDES"))
+        msg =
+          "Quantités Q14/Q18 ou parts Q19 invalides. Vérifiez les totaux avant de synchroniser.";
+      else if (error.message.includes("VERSION_INACTIVE"))
+        msg =
+          "Version du questionnaire absente ou inactive dans Supabase (questionnaire_versions).";
+      else if (error.message.includes("ACCES_REFUSE"))
+        msg =
+          "Accès refusé par Supabase (profil manquant ou propriétaire différent).";
+      else if (error.message)
+        msg = "Enregistrement refusé : " + error.message;
       await ack(p, { error: msg });
       return;
     }
     // État inconnu : conserver le même identifiant et la même charge utile pour le prochain essai.
-    throw error;
+    if (error.code === "PGRST202") {
+      throw new Error(
+        "Fonction SQL « enregistrer » introuvable dans Supabase. Exécutez le script SQL complet.",
+      );
+    }
+    throw new Error(error.message || "Erreur serveur pendant l’envoi.");
   }
   await ack(p, { revision: data });
 }
@@ -192,10 +210,22 @@ function ack(sent: Snapshot, changes: Partial<Survey>) {
     });
   });
 }
-async function syncOnce(profile: Profile, pull: boolean) {
+async function syncOnce(
+  profile: Profile,
+  pull: boolean,
+  retryErrors: boolean,
+) {
   const list = await surveys.where("owner").equals(profile.id).toArray();
-  for (const s of list)
-    if (s.dirty && !s.conflict && !s.error) await push(s.id, profile.id);
+  let firstError: unknown;
+  for (const s of list) {
+    if (!s.dirty || s.conflict || (!retryErrors && s.error)) continue;
+    try {
+      await push(s.id, profile.id);
+    } catch (e) {
+      if (!firstError) firstError = e;
+    }
+  }
+  if (firstError) throw firstError;
   if (!pull) return;
   const team: Survey[] = [];
   for (let offset = 0; ; offset += 100) {
@@ -216,12 +246,17 @@ async function syncOnce(profile: Profile, pull: boolean) {
   return team;
 }
 let running: Promise<void> = Promise.resolve();
-export function sync(profile: Profile, pull = true) {
+export function sync(profile: Profile, pull = true, retryErrors = false) {
   const result = running.then(async () => {
-    if (!api || !navigator.onLine) return;
+    if (!api)
+      throw new Error(
+        "Configuration Supabase manquante (VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY).",
+      );
+    if (!navigator.onLine) return;
     const { data } = await api.auth.getSession();
-    if (data.session?.user.id !== profile.id) throw new Error("SESSION");
-    return syncOnce(profile, pull);
+    if (data.session?.user.id !== profile.id)
+      throw new Error("Session expirée. Reconnectez-vous.");
+    return syncOnce(profile, pull, retryErrors);
   });
   running = result.then(
     () => {},

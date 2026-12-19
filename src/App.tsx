@@ -421,17 +421,24 @@ export function App({ profile }: { profile: Profile }) {
     [failed, fail] = useState(false),
     [adding, add] = useState(false),
     [busy, work] = useState(false),
-    [error, showError] = useState("");
+    [error, showError] = useState(""),
+    [syncError, setSyncError] = useState("");
   const synchronize = useCallback(
-    async (pull = true) => {
+    async (pull = true, retryErrors = false) => {
       if (!navigator.onLine) return;
       work(true);
       try {
-        const data = await sync(profile, pull);
+        const data = await sync(profile, pull, retryErrors);
         if (data) setTeam(data);
         fail(false);
-      } catch {
+        setSyncError("");
+      } catch (e) {
         fail(true);
+        setSyncError(
+          e instanceof Error
+            ? e.message
+            : "Connexion au serveur impossible. Vérifiez le réseau ou reconnectez-vous.",
+        );
       } finally {
         work(false);
       }
@@ -634,25 +641,29 @@ export function App({ profile }: { profile: Profile }) {
           <p>{pending.length} fiche(s) sur cet appareil en attente d’envoi.</p>
           {failed && (
             <p className="alert mt-2">
-              Connexion au serveur impossible. Vérifiez le réseau ou
-              reconnectez-vous. Les modifications locales sont conservées.
+              {syncError ||
+                "Connexion au serveur impossible. Vérifiez le réseau ou reconnectez-vous."}{" "}
+              Les modifications locales sont conservées.
             </p>
           )}
           {pending.map((r) => (
             <Link
               to={"/enquetes/" + r.id}
               key={r.id}
-              className="flex flex-wrap gap-2 items-center my-3 justify-between"
+              className="flex flex-col gap-1 my-3 border-b border-gray-100 pb-2"
               onClick={close}
             >
-              {r.answers.numero_fiche || "Sans numéro"}
-              <SyncState row={r} />
+              <div className="flex flex-wrap gap-2 items-center justify-between">
+                <span>{r.answers.numero_fiche || "Sans numéro"}</span>
+                <SyncState row={r} />
+              </div>
+              {r.error && <span className="error text-xs">{r.error}</span>}
             </Link>
           ))}
           <Button
             className="mt-4 w-full"
             disabled={!online || busy}
-            onClick={() => synchronize()}
+            onClick={() => synchronize(true, true)}
           >
             <RefreshCw />
             {busy ? "Synchronisation…" : "Synchroniser maintenant"}

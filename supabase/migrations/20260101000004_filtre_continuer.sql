@@ -42,21 +42,21 @@ begin
   if p_statut='Non éligible' and (p_donnees->>'FILTRE') is distinct from 'Non' then raise exception 'FILTRE_INVALIDE'; end if;
   if p_statut='Terminée' then
     if coalesce(p_donnees->>'FILTRE','') not in ('Oui','Non') then raise exception 'FILTRE_INVALIDE'; end if;
-    select sum(value::numeric) into total from jsonb_each_text(p_donnees) where key like 'Q18\_%';
-    select sum(value::numeric) into parts from jsonb_each_text(p_donnees) where key like 'Q19\_%\_part';
+    select sum(nullif(value,'')::numeric) into total from jsonb_each_text(p_donnees) where key like 'Q18\_%';
+    select sum(nullif(value,'')::numeric) into parts from jsonb_each_text(p_donnees) where key like 'Q19\_%\_part';
     if (p_donnees->>'FILTRE') = 'Oui' then
       if total is null or not (p_donnees ?& array['Q14_production','Q14_surface','Q18_vendue','Q18_semence','Q18_famille','Q18_stock'])
-         or coalesce((p_donnees->>'Q14_surface')::numeric,0)<=0
-         or coalesce((p_donnees->>'Q14_production')::numeric,-1)<0
-         or exists(select 1 from jsonb_each_text(p_donnees) where (key like 'Q18\_%' or key like 'Q19\_%\_part') and coalesce(value::numeric,-1)<0)
-         or abs(total-(p_donnees->>'Q14_production')::numeric)>0.00001
-         or ((p_donnees->>'Q18_vendue')::numeric>0 and abs(coalesce(parts,0)-100)>0.001) then
+         or coalesce(nullif(p_donnees->>'Q14_surface','')::numeric,0)<=0
+         or coalesce(nullif(p_donnees->>'Q14_production','')::numeric,-1)<0
+         or exists(select 1 from jsonb_each_text(p_donnees) where (key like 'Q18\_%' or key like 'Q19\_%\_part') and coalesce(nullif(value,'')::numeric,-1)<0)
+         or abs(total-nullif(p_donnees->>'Q14_production','')::numeric)>0.00001
+         or (coalesce(nullif(p_donnees->>'Q18_vendue','')::numeric,0)>0 and abs(coalesce(parts,0)-100)>0.001) then
         raise exception 'QUANTITES_INVALIDES';
       end if;
     else
-      if exists(select 1 from jsonb_each_text(p_donnees) where (key like 'Q18\_%' or key like 'Q19\_%\_part') and coalesce(value::numeric,-1)<0)
-         or (p_donnees ? 'Q14_production' and (p_donnees ?& array['Q18_vendue','Q18_semence','Q18_famille','Q18_stock']) and abs(coalesce(total,0)-(p_donnees->>'Q14_production')::numeric)>0.00001)
-         or (coalesce((p_donnees->>'Q18_vendue')::numeric,0)>0 and abs(coalesce(parts,0)-100)>0.001) then
+      if exists(select 1 from jsonb_each_text(p_donnees) where (key like 'Q18\_%' or key like 'Q19\_%\_part') and coalesce(nullif(value,'')::numeric,0)<0)
+         or (nullif(p_donnees->>'Q14_production','') is not null and (p_donnees ?& array['Q18_vendue','Q18_semence','Q18_famille','Q18_stock']) and abs(coalesce(total,0)-nullif(p_donnees->>'Q14_production','')::numeric)>0.00001)
+         or (coalesce(nullif(p_donnees->>'Q18_vendue','')::numeric,0)>0 and abs(coalesce(parts,0)-100)>0.001) then
         raise exception 'QUANTITES_INVALIDES';
       end if;
     end if;
