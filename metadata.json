@@ -1,0 +1,6 @@
+{
+  "name": "SESAME ENQUÊTE",
+  "description": "Questionnaire agriculteurs — Filière sésame du Tadla (campagne 2026), saisie hors ligne et synchronisation Supabase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
